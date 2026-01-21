@@ -49,13 +49,12 @@ DataAnalysis/
 │   ├── Comprehensive_Analysis_PyTorch.png
 │   ├── [City]_Annual_Forecasts_2026_2030.png
 │   └── Forecast_2026_2030_LongTerm.png
-│
-└── scripts/                      # Python code
-    ├── pm25_forecasting_pytorch.py
-    ├── generate_future_forecasts.py
-    ├── prepare_data_march2025.py
-    ├── view_results_pytorch.py
-    └── create_comprehensive_plots.py
+│                
+├── pm25_forecasting_pytorch.py     # Python code
+├── generate_future_forecasts.py
+├── prepare_data_march2025.py
+├── view_results_pytorch.py
+└── create_comprehensive_plots.py
 ```
 
 ---
