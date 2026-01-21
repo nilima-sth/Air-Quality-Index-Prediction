@@ -173,7 +173,7 @@ All plots are in the `Results/` folder:
 
 ## Contributors
 
-- Nilima Shrestha - [nillimaa373sths@gmail.com](mailto:nillimaa373sths@gmail.com)
+- Nilima Shrestha - [nili373ma@gmail.com](mailto:nili373ma@gmail.com)
 - Aayush Acharya - [acharyaaayush2k4@gmail.com](mailto:acharyaaayush2k4@gmail.com)
 
 ---
