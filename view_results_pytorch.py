@@ -210,10 +210,15 @@ print(f"  Std Dev: {kathmandu_test['pm25'].std():.2f} μg/m³")
 
 print("\n🏆 KEY FINDINGS:")
 print("  • XGBoost wins for ALL 3 cities (★★★)")
-print("  • Beijing: XGBoost RMSE = 28.82 μg/m³")
-print("  • New Delhi: XGBoost RMSE = 36.05 μg/m³")
-print("  • Kathmandu: XGBoost RMSE = 13.53 μg/m³")
-print("  • SARIMAX significantly underperforms (5-7x worse)")
+for city in ['Beijing', 'New Delhi', 'Kathmandu']:
+    row = comparison_df[(comparison_df['City'] == city) & (comparison_df['Model'] == 'XGBoost')].iloc[0]
+    print(f"  • {city}: XGBoost RMSE = {row['RMSE']:.2f} μg/m³")
+
+rmse_xgb = comparison_df[comparison_df['Model'] == 'XGBoost'].set_index('City')['RMSE']
+rmse_sarimax = comparison_df[comparison_df['Model'] == 'SARIMAX'].set_index('City')['RMSE']
+ratio_min = (rmse_sarimax / rmse_xgb).min()
+ratio_max = (rmse_sarimax / rmse_xgb).max()
+print(f"  • SARIMAX underperforms ({ratio_min:.1f}x to {ratio_max:.1f}x worse RMSE)")
 print("\n💡 RECOMMENDATION:")
 print("  Deploy XGBoost for production PM2.5 forecasting")
 print("  Use PyTorch LSTM as backup for longer sequences")

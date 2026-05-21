@@ -14,8 +14,8 @@ import warnings
 warnings.filterwarnings('ignore')
 
 # ML Libraries
-from xgboost import XGBRegressor
-from sklearn.metrics import mean_squared_error, mean_absolute_error
+from xgboost import XGBRegressor, DMatrix
+from sklearn.metrics import mean_squared_error, mean_absolute_error, r2_score
 from sklearn.preprocessing import MinMaxScaler
 
 # PyTorch for Deep Learning
@@ -28,6 +28,11 @@ import torch.optim as optim
 from statsmodels.tsa.statespace.sarimax import SARIMAX
 
 import os
+
+try:
+    import shap
+except Exception:
+    shap = None
 
 # Set random seeds
 np.random.seed(42)
@@ -75,6 +80,117 @@ print("="*100)
 # SECTION 1: DATA LOADING
 # ================================================================================================
 
+def calculate_comprehensive_metrics(y_true, y_pred, train_df_or_target=None):
+    """Calculate standard and baseline-aware metrics."""
+    y_true = np.asarray(y_true).astype(float)
+    y_pred = np.asarray(y_pred).astype(float)
+
+    rmse = np.sqrt(mean_squared_error(y_true, y_pred))
+    mae = mean_absolute_error(y_true, y_pred)
+    r2 = r2_score(y_true, y_pred)
+
+    epsilon = 1e-5
+    mape = np.mean(np.abs((y_true - y_pred) / (y_true + epsilon))) * 100
+
+    y_persistence = np.roll(y_true, 1)
+    if train_df_or_target is not None:
+        if isinstance(train_df_or_target, np.ndarray):
+            y_persistence[0] = train_df_or_target[-1]
+        else:
+            y_persistence[0] = train_df_or_target['pm25'].iloc[-1]
+    else:
+        y_persistence[0] = y_true[0]
+
+    p_rmse = np.sqrt(mean_squared_error(y_true, y_persistence))
+    p_mae = mean_absolute_error(y_true, y_persistence)
+    p_r2 = r2_score(y_true, y_persistence)
+
+    return {
+        'RMSE': rmse,
+        'MAE': mae,
+        'R2': r2,
+        'MAPE': mape,
+        'Baseline_RMSE': p_rmse,
+        'Baseline_MAE': p_mae,
+        'Baseline_R2': p_r2
+    }
+
+def generate_compact_shap_table(model, X_test_array, feature_names, city_name, top_n=8, output_dir='Results/Metrics'):
+    """Create a compact SHAP importance table without plotting."""
+    print(f"\n  Constructing SHAP interpretability ledger for {city_name}...")
+    os.makedirs(output_dir, exist_ok=True)
+
+    X_df = pd.DataFrame(X_test_array, columns=feature_names)
+    shap_values = None
+    native_err = None
+    shap_err = None
+
+    # Preferred path: XGBoost native contribution values (exact tree SHAP values + bias term).
+    try:
+        booster = model.get_booster()
+        contribs = booster.predict(DMatrix(X_df, feature_names=feature_names), pred_contribs=True)
+        contribs = np.asarray(contribs)
+        if contribs.ndim == 2 and contribs.shape[1] == len(feature_names) + 1:
+            shap_values = contribs[:, :-1]  # Drop bias term.
+        elif contribs.ndim == 2 and contribs.shape[1] == len(feature_names):
+            shap_values = contribs
+        else:
+            native_err = (
+                f"Unexpected native contribution shape {contribs.shape}; "
+                f"expected (*,{len(feature_names)+1}) or (*,{len(feature_names)})."
+            )
+    except Exception as err:
+        native_err = str(err)
+
+    # Fallback path: SHAP package explainer.
+    if shap_values is None and shap is not None:
+        try:
+            explainer = shap.TreeExplainer(model)
+            try:
+                explanation = explainer(X_df, check_additivity=False)
+                shap_values = explanation.values if hasattr(explanation, "values") else explanation
+            except Exception:
+                shap_values = explainer.shap_values(X_df)
+        except Exception as err:
+            shap_err = str(err)
+    elif shap_values is None and shap is None:
+        shap_err = "SHAP package not installed."
+
+    if shap_values is None:
+        raise RuntimeError(
+            f"SHAP extraction failed for {city_name}. Native path error: {native_err}. "
+            f"SHAP fallback error: {shap_err}"
+        )
+
+    if isinstance(shap_values, list):
+        shap_values = shap_values[0]
+    shap_values = np.asarray(shap_values)
+    if shap_values.ndim == 1:
+        shap_values = shap_values.reshape(-1, 1)
+
+    if shap_values.shape[1] != len(feature_names):
+        raise ValueError(
+            f"SHAP output mismatch for {city_name}: got {shap_values.shape[1]} features, expected {len(feature_names)}."
+        )
+
+    mean_abs_shap = np.abs(shap_values).mean(axis=0)
+    shap_ledger = (
+        pd.DataFrame({
+            'Feature_Dimension': feature_names,
+            'Mean_Absolute_SHAP': mean_abs_shap
+        })
+        .sort_values(by='Mean_Absolute_SHAP', ascending=False)
+        .reset_index(drop=True)
+    )
+
+    city_file = city_name.replace(" ", "")
+    shap_path = f"{output_dir}/{city_file}_SHAP_Compact.csv"
+    shap_ledger.to_csv(shap_path, index=False)
+    print(f"  SHAP table saved: {shap_path}")
+    print(shap_ledger.head(top_n).to_string(index=False))
+
+    return shap_ledger
+
 def load_data(city_name, file_path):
     """Load and prepare data"""
     print(f"\n[{city_name}] Loading data from {file_path}...")
@@ -110,8 +226,8 @@ def create_temporal_features(df):
     # Cyclical encoding
     df['Month_sin'] = np.sin(2 * np.pi * df['Month'] / 12)
     df['Month_cos'] = np.cos(2 * np.pi * df['Month'] / 12)
-    df['DayOfYear_sin'] = np.sin(2 * np.pi * df['DayOfYear'] / 365)
-    df['DayOfYear_cos'] = np.cos(2 * np.pi * df['DayOfYear'] / 365)
+    df['DayOfYear_sin'] = np.sin(2 * np.pi * df['DayOfYear'] / 365.25)
+    df['DayOfYear_cos'] = np.cos(2 * np.pi * df['DayOfYear'] / 365.25)
     
     return df
 
@@ -132,12 +248,27 @@ def create_rolling_features(df, windows=[7, 14, 30]):
         df[f'pm25_rolling_max_{window}'] = df['pm25'].shift(1).rolling(window=window, min_periods=1).max()
     return df
 
+def get_xgboost_feature_columns():
+    """Return XGBoost feature schema used in both training and validation checks."""
+    return (
+        CONFIG['weather_features'] +
+        ['Month', 'DayOfYear', 'Month_sin', 'Month_cos', 'DayOfYear_sin', 'DayOfYear_cos', 'Quarter', 'DayOfWeek'] +
+        [f'pm25_lag_{lag}' for lag in CONFIG['lag_features']] +
+        [f'pm25_rolling_mean_{w}' for w in CONFIG['rolling_windows']] +
+        [f'pm25_rolling_std_{w}' for w in CONFIG['rolling_windows']] +
+        [f'pm25_rolling_min_{w}' for w in CONFIG['rolling_windows']] +
+        [f'pm25_rolling_max_{w}' for w in CONFIG['rolling_windows']]
+    )
+
 def engineer_features(df):
     """Apply all feature engineering"""
     df = create_temporal_features(df)
     df = create_lag_features(df, CONFIG['lag_features'])
     df = create_rolling_features(df, CONFIG['rolling_windows'])
-    df = df.bfill().ffill()
+    # Drop only rows that are structurally undefined because of lag/rolling history.
+    # This avoids backward filling with future information.
+    feature_cols = get_xgboost_feature_columns()
+    df = df.dropna(subset=feature_cols + ['pm25']).reset_index(drop=True)
     return df
 
 def split_data(df):
@@ -161,15 +292,7 @@ def train_xgboost(train_df, test_df, city_name):
     print(f"{'='*80}")
     
     # Define features
-    feature_cols = (
-        CONFIG['weather_features'] +
-        ['Month', 'DayOfYear', 'Month_sin', 'Month_cos', 'DayOfYear_sin', 'DayOfYear_cos', 'Quarter', 'DayOfWeek'] +
-        [f'pm25_lag_{lag}' for lag in CONFIG['lag_features']] +
-        [f'pm25_rolling_mean_{w}' for w in CONFIG['rolling_windows']] +
-        [f'pm25_rolling_std_{w}' for w in CONFIG['rolling_windows']] +
-        [f'pm25_rolling_min_{w}' for w in CONFIG['rolling_windows']] +
-        [f'pm25_rolling_max_{w}' for w in CONFIG['rolling_windows']]
-    )
+    feature_cols = get_xgboost_feature_columns()
     
     X_train = train_df[feature_cols].values
     y_train = train_df['pm25'].values
@@ -196,15 +319,17 @@ def train_xgboost(train_df, test_df, city_name):
     # Predict
     y_pred = model.predict(X_test)
     
-    # Metrics
-    rmse = np.sqrt(mean_squared_error(y_test, y_pred))
-    mae = mean_absolute_error(y_test, y_pred)
+    metrics_dict = calculate_comprehensive_metrics(y_test, y_pred, train_df)
+
+    print(f"\n  Test Performance Evaluation:")
+    print(f"    RMSE: {metrics_dict['RMSE']:.4f} (Vs Baseline: {metrics_dict['Baseline_RMSE']:.4f})")
+    print(f"    MAE: {metrics_dict['MAE']:.4f} (Vs Baseline: {metrics_dict['Baseline_MAE']:.4f})")
+    print(f"    R2 Score: {metrics_dict['R2']:.4f}")
+    print(f"    MAPE: {metrics_dict['MAPE']:.2f}%")
+
+    generate_compact_shap_table(model, X_test, feature_cols, city_name)
     
-    print(f"\n  Test Performance:")
-    print(f"    RMSE: {rmse:.4f}")
-    print(f"    MAE: {mae:.4f}")
-    
-    return y_pred, {'RMSE': rmse, 'MAE': mae}
+    return y_pred, metrics_dict
 
 # ================================================================================================
 # SECTION 4: PYTORCH DATASET & DATALOADER
@@ -224,7 +349,7 @@ class TimeSeriesDataset(Dataset):
         y = self.data[idx+self.lookback, -1]  # Target (pm25)
         return X, y
 
-def prepare_sequences(df, lookback=30):
+def prepare_sequences(df, lookback=30, fit_rows=None):
     """Prepare sequences for PyTorch models"""
     feature_cols = (
         CONFIG['weather_features'] +
@@ -232,10 +357,15 @@ def prepare_sequences(df, lookback=30):
     )
     
     data = df[feature_cols + ['pm25']].values
-    
-    # Scale
+
+    if fit_rows is None:
+        fit_rows = len(data)
+    fit_rows = int(min(max(fit_rows, 1), len(data)))
+
+    # Scale using train window only to avoid test leakage
     scaler = MinMaxScaler()
-    data_scaled = scaler.fit_transform(data)
+    scaler.fit(data[:fit_rows])
+    data_scaled = scaler.transform(data)
     
     return data_scaled, scaler, feature_cols
 
@@ -291,8 +421,8 @@ def train_lstm_pytorch(train_df, test_df, city_name):
     lookback = CONFIG['lookback']
     
     # Prepare data
-    full_df = pd.concat([train_df, test_df], ignore_index=True)
-    data_scaled, scaler, feature_cols = prepare_sequences(full_df, lookback)
+    full_df = pd.concat([train_df, test_df], ignore_index=True).sort_values('Date').reset_index(drop=True)
+    data_scaled, scaler, feature_cols = prepare_sequences(full_df, lookback, fit_rows=len(train_df))
     
     # Split
     train_size = len(train_df) - lookback
@@ -304,7 +434,7 @@ def train_lstm_pytorch(train_df, test_df, city_name):
     train_dataset = TimeSeriesDataset(train_data, lookback)
     test_dataset = TimeSeriesDataset(test_data, lookback)
     
-    train_loader = DataLoader(train_dataset, batch_size=CONFIG['lstm_batch_size'], shuffle=True)
+    train_loader = DataLoader(train_dataset, batch_size=CONFIG['lstm_batch_size'], shuffle=False)
     test_loader = DataLoader(test_dataset, batch_size=CONFIG['lstm_batch_size'], shuffle=False)
     
     print(f"  Lookback: {lookback}")
@@ -380,15 +510,15 @@ def train_lstm_pytorch(train_df, test_df, city_name):
     dummy[:, -1] = actuals
     y_test = scaler.inverse_transform(dummy)[:, -1]
     
-    # Metrics
-    rmse = np.sqrt(mean_squared_error(y_test, y_pred))
-    mae = mean_absolute_error(y_test, y_pred)
+    metrics_dict = calculate_comprehensive_metrics(y_test, y_pred, train_df)
     
-    print(f"\n  Test Performance:")
-    print(f"    RMSE: {rmse:.4f}")
-    print(f"    MAE: {mae:.4f}")
+    print(f"\n  Test Performance Evaluation:")
+    print(f"    RMSE: {metrics_dict['RMSE']:.4f} (Vs Baseline: {metrics_dict['Baseline_RMSE']:.4f})")
+    print(f"    MAE: {metrics_dict['MAE']:.4f} (Vs Baseline: {metrics_dict['Baseline_MAE']:.4f})")
+    print(f"    R2 Score: {metrics_dict['R2']:.4f}")
+    print(f"    MAPE: {metrics_dict['MAPE']:.2f}%")
     
-    return y_pred, {'RMSE': rmse, 'MAE': mae}
+    return y_pred, metrics_dict
 
 # ================================================================================================
 # SECTION 6: iTRANSFORMER MODEL (PYTORCH)
@@ -448,8 +578,8 @@ def train_itransformer_pytorch(train_df, test_df, city_name):
     lookback = CONFIG['lookback']
     
     # Prepare data (same as LSTM)
-    full_df = pd.concat([train_df, test_df], ignore_index=True)
-    data_scaled, scaler, feature_cols = prepare_sequences(full_df, lookback)
+    full_df = pd.concat([train_df, test_df], ignore_index=True).sort_values('Date').reset_index(drop=True)
+    data_scaled, scaler, feature_cols = prepare_sequences(full_df, lookback, fit_rows=len(train_df))
     
     train_size = len(train_df) - lookback
     
@@ -459,7 +589,7 @@ def train_itransformer_pytorch(train_df, test_df, city_name):
     train_dataset = TimeSeriesDataset(train_data, lookback)
     test_dataset = TimeSeriesDataset(test_data, lookback)
     
-    train_loader = DataLoader(train_dataset, batch_size=CONFIG['transformer_batch_size'], shuffle=True)
+    train_loader = DataLoader(train_dataset, batch_size=CONFIG['transformer_batch_size'], shuffle=False)
     test_loader = DataLoader(test_dataset, batch_size=CONFIG['transformer_batch_size'], shuffle=False)
     
     print(f"  Lookback: {lookback}")
@@ -535,15 +665,15 @@ def train_itransformer_pytorch(train_df, test_df, city_name):
     dummy[:, -1] = actuals
     y_test = scaler.inverse_transform(dummy)[:, -1]
     
-    # Metrics
-    rmse = np.sqrt(mean_squared_error(y_test, y_pred))
-    mae = mean_absolute_error(y_test, y_pred)
+    metrics_dict = calculate_comprehensive_metrics(y_test, y_pred, train_df)
     
-    print(f"\n  Test Performance:")
-    print(f"    RMSE: {rmse:.4f}")
-    print(f"    MAE: {mae:.4f}")
+    print(f"\n  Test Performance Evaluation:")
+    print(f"    RMSE: {metrics_dict['RMSE']:.4f} (Vs Baseline: {metrics_dict['Baseline_RMSE']:.4f})")
+    print(f"    MAE: {metrics_dict['MAE']:.4f} (Vs Baseline: {metrics_dict['Baseline_MAE']:.4f})")
+    print(f"    R2 Score: {metrics_dict['R2']:.4f}")
+    print(f"    MAPE: {metrics_dict['MAPE']:.2f}%")
     
-    return y_pred, {'RMSE': rmse, 'MAE': mae}
+    return y_pred, metrics_dict
 
 # ================================================================================================
 # SECTION 7: SARIMAX MODEL
@@ -555,7 +685,7 @@ def train_sarimax(train_df, test_df, city_name):
     print(f"[{city_name}] Training SARIMAX")
     print(f"{'='*80}")
     
-    exog_cols = CONFIG['weather_features'] + ['Month', 'DayOfYear']
+    exog_cols = CONFIG['weather_features'] + ['Month_sin', 'Month_cos']
     
     y_train = train_df['pm25'].values
     X_train = train_df[exog_cols].values
@@ -575,7 +705,7 @@ def train_sarimax(train_df, test_df, city_name):
             enforce_invertibility=False
         )
         
-        model_fit = model.fit(disp=False, maxiter=200)
+        model_fit = model.fit(disp=False, maxiter=150)
         y_pred = model_fit.forecast(steps=len(y_test), exog=X_test)
         y_pred = np.maximum(y_pred, 0)
         
@@ -593,15 +723,15 @@ def train_sarimax(train_df, test_df, city_name):
         y_pred = model_fit.forecast(steps=len(y_test), exog=X_test)
         y_pred = np.maximum(y_pred, 0)
     
-    # Metrics
-    rmse = np.sqrt(mean_squared_error(y_test, y_pred))
-    mae = mean_absolute_error(y_test, y_pred)
+    metrics_dict = calculate_comprehensive_metrics(y_test, y_pred, train_df)
     
-    print(f"\n  Test Performance:")
-    print(f"    RMSE: {rmse:.4f}")
-    print(f"    MAE: {mae:.4f}")
+    print(f"\n  Test Performance Evaluation:")
+    print(f"    RMSE: {metrics_dict['RMSE']:.4f} (Vs Baseline: {metrics_dict['Baseline_RMSE']:.4f})")
+    print(f"    MAE: {metrics_dict['MAE']:.4f} (Vs Baseline: {metrics_dict['Baseline_MAE']:.4f})")
+    print(f"    R2 Score: {metrics_dict['R2']:.4f}")
+    print(f"    MAPE: {metrics_dict['MAPE']:.2f}%")
     
-    return y_pred, {'RMSE': rmse, 'MAE': mae}
+    return y_pred, metrics_dict
 
 # ================================================================================================
 # SECTION 8: VISUALIZATION
@@ -623,18 +753,10 @@ def plot_predictions(test_df, predictions_dict, city_name, output_dir='Results')
     colors = {'XGBoost': 'blue', 'LSTM': 'red', 'iTransformer': 'green', 'SARIMAX': 'purple'}
     
     for model_name, pred_values in predictions_dict.items():
-        # Handle different lengths (LSTM/Transformer have lookback offset)
-        if model_name in ['LSTM', 'iTransformer']:
-            lookback = CONFIG['lookback']
-            pred_dates = dates[lookback:]
-            min_len = min(len(pred_dates), len(pred_values))
-            pred_dates = pred_dates[:min_len]
-            pred_vals = pred_values[:min_len]
-        else:
-            pred_dates = dates
-            min_len = min(len(pred_dates), len(pred_values))
-            pred_dates = pred_dates[:min_len]
-            pred_vals = pred_values[:min_len]
+        pred_dates = dates
+        min_len = min(len(pred_dates), len(pred_values))
+        pred_dates = pred_dates[:min_len]
+        pred_vals = pred_values[:min_len]
         
         plt.plot(pred_dates, pred_vals, label=model_name, 
                 color=colors.get(model_name, 'gray'), linewidth=1.5, alpha=0.8)
@@ -715,7 +837,12 @@ def run_analysis():
                 'City': city,
                 'Model': model,
                 'RMSE': f"{metrics['RMSE']:.4f}",
-                'MAE': f"{metrics['MAE']:.4f}"
+                'MAE': f"{metrics['MAE']:.4f}",
+                'R2': f"{metrics['R2']:.4f}",
+                'MAPE': f"{metrics['MAPE']:.4f}",
+                'Baseline_RMSE': f"{metrics['Baseline_RMSE']:.4f}",
+                'Baseline_MAE': f"{metrics['Baseline_MAE']:.4f}",
+                'Baseline_R2': f"{metrics['Baseline_R2']:.4f}"
             })
     
     df_results = pd.DataFrame(data)

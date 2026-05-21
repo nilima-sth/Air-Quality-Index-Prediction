@@ -1,4 +1,4 @@
-# PM2.5 Air Quality Forecasting
+﻿# PM2.5 Air Quality Forecasting
 
 **Long-Term PM2.5 Prediction for Beijing, New Delhi, and Kathmandu (2017-2030)**
 
@@ -12,7 +12,7 @@
 
 This project forecasts PM2.5 air pollution levels using machine learning. We compared four models across three cities and generated predictions through 2030.
 
-**Key Result**: **XGBoost won decisively**, achieving 25-47% better accuracy than deep learning alternatives.
+**Key Result**: **XGBoost won decisively**, achieving about 19-45% better RMSE than deep learning alternatives.
 
 ### Quick Stats
 
@@ -23,7 +23,7 @@ This project forecasts PM2.5 air pollution levels using machine learning. We com
 | **Test Period** | Jan 2024 - March 2025 |
 | **Forecast Period** | 2026-2030 |
 | **Models Compared** | XGBoost, LSTM, iTransformer, SARIMAX |
-| **Best Model** | XGBoost (RMSE: 13.5-36.1 μg/m³) |
+| **Best Model** | XGBoost (RMSE: 13.7-36.8 μg/m³) |
 
 ---
 
@@ -31,30 +31,30 @@ This project forecasts PM2.5 air pollution levels using machine learning. We com
 
 ```
 DataAnalysis/
-├── documentation.md              
-├── README.md                     
-├── requirements.txt
-│
-├── Data/                         # Prepared datasets
-│   ├── Beijing_Ready.csv
-│   ├── NewDelhi_Ready.csv
-│   └── Kathmandu_Ready.csv
-│
-├── 01_Data/01_Raw/              # Original + future weather
-│   └── Prediction_files/        # 2026-2030 scenarios
-│
-├── Results/                      # All outputs
-│   ├── Model_Comparison_PyTorch.csv
-│   ├── PyTorch_Dashboard.png
-│   ├── Comprehensive_Analysis_PyTorch.png
-│   ├── [City]_Annual_Forecasts_2026_2030.png
-│   └── Forecast_2026_2030_LongTerm.png
-│                
-├── pm25_forecasting_pytorch.py     # Python code
-├── generate_future_forecasts.py
-├── prepare_data_march2025.py
-├── view_results_pytorch.py
-└── create_comprehensive_plots.py
+â”œâ”€â”€ documentation.md              
+â”œâ”€â”€ README.md                     
+â”œâ”€â”€ requirements.txt
+â”‚
+â”œâ”€â”€ Data/                         # Prepared datasets
+â”‚   â”œâ”€â”€ Beijing_Ready.csv
+â”‚   â”œâ”€â”€ NewDelhi_Ready.csv
+â”‚   â””â”€â”€ Kathmandu_Ready.csv
+â”‚
+â”œâ”€â”€ 01_Data/01_Raw/              # Original + future weather
+â”‚   â””â”€â”€ Prediction_files/        # 2026-2030 scenarios
+â”‚
+â”œâ”€â”€ Results/                      # All outputs
+â”‚   â”œâ”€â”€ Model_Comparison_PyTorch.csv
+â”‚   â”œâ”€â”€ PyTorch_Dashboard.png
+â”‚   â”œâ”€â”€ Comprehensive_Analysis_PyTorch.png
+â”‚   â”œâ”€â”€ [City]_Annual_Forecasts_2026_2030.png
+â”‚   â””â”€â”€ Forecast_2026_2030_LongTerm.png
+â”‚                
+â”œâ”€â”€ pm25_forecasting_pytorch.py     # Python code
+â”œâ”€â”€ generate_future_forecasts.py
+â”œâ”€â”€ prepare_data_march2025.py
+â”œâ”€â”€ view_results_pytorch.py
+â””â”€â”€ create_comprehensive_plots.py
 ```
 
 ---
@@ -73,29 +73,29 @@ pip install -r requirements.txt
 
 ```bash
 # Data preparation
-python scripts/prepare_data_march2025.py
+python prepare_data_march2025.py
 
 # Model training & validation (2024-2025)
-python scripts/pm25_forecasting_pytorch.py
+python pm25_forecasting_pytorch.py
 
 # Future forecasting (2026-2030)
-python scripts/generate_future_forecasts.py
+python generate_future_forecasts.py
 
 # View results
-python scripts/view_results_pytorch.py
+python view_results_pytorch.py
 ```
 
 ---
 
-## 📊 Results at a Glance
+## ðŸ“Š Results at a Glance
 
 ### Model Performance (Test Set: 2024-2025)
 
 | City | XGBoost | LSTM | iTransformer | SARIMAX |
 |------|---------|------|--------------|---------|
-| **Beijing** | **28.82** ⭐ | 44.91 | 40.91 | 149.76 |
-| **New Delhi** | **36.05** ⭐ | 47.83 | 53.85 | 183.89 |
-| **Kathmandu** | **13.53** ⭐ | 25.37 | 29.41 | 83.33 |
+| **Beijing** | **28.84** ⭐ | 41.80 | 44.69 | 108.62 |
+| **New Delhi** | **36.83** ⭐ | 45.62 | 50.51 | 166.99 |
+| **Kathmandu** | **13.70** ⭐ | 24.82 | 29.32 | 35.44 |
 
 *RMSE values in μg/m³. Lower is better.*
 
@@ -103,9 +103,9 @@ python scripts/view_results_pytorch.py
 
 | City | Predicted Mean PM2.5 | Peak Level | Trend |
 |------|---------------------|------------|-------|
-| Beijing | 108 μg/m³ | 219 μg/m³ | Stable |
-| New Delhi | 168 μg/m³ | 349 μg/m³ | No improvement |
-| Kathmandu | 115 μg/m³ | 164 μg/m³ | Declining |
+| Beijing | 114.49 μg/m³ | 166.34 μg/m³ | Stable-to-slight decline |
+| New Delhi | 200.08 μg/m³ | 353.75 μg/m³ | Persistently high |
+| Kathmandu | 101.24 μg/m³ | 168.62 μg/m³ | Moderate decline with seasonal spikes |
 
 ---
 
@@ -126,7 +126,7 @@ python scripts/view_results_pytorch.py
 
 ##  Documentation
 
-**For complete details, see [documentation.md](documentation.md)**
+**For complete details, see [final_documentation.md](Documentation/final_documentation.md)**
 
 The full documentation includes:
 - Detailed methodology
@@ -136,6 +136,7 @@ The full documentation includes:
 - Forecasting interpretation
 - Limitations and caveats
 - Future recommendations
+- Reviewer runbook: [reproducibility.md](reproducibility.md)
 
 ---
 
@@ -143,10 +144,11 @@ The full documentation includes:
 
 All plots are in the `Results/` folder:
 
-- **PyTorch_Dashboard.png**: 3×3 grid showing performance + test data
+- **PyTorch_Dashboard.png**: 3Ã—3 grid showing performance + test data
 - **Comprehensive_Analysis_PyTorch.png**: Full multi-panel comparison
 - **[City]_Annual_Forecasts_2026_2030.png**: Year-by-year breakdowns
 - **Forecast_2026_2030_LongTerm.png**: 5-year trend for all cities
+- **Results/Metrics/*_SHAP_Compact.csv**: compact feature attribution tables (mean absolute SHAP)
 
 ---
 
@@ -162,10 +164,10 @@ All plots are in the `Results/` folder:
 
 ## Key Findings
 
-1. **XGBoost dominates** all cities by 25-47%
+1. **XGBoost dominates** all cities by about 19-45% versus deep-learning alternatives
 2. **Lag features matter most**: Yesterday's pollution is the best predictor
 3. **Deep learning underperformed**: LSTM/iTransformer good but not better than XGBoost
-4. **SARIMAX failed**: 5-7x worse errors, linear assumptions too rigid
+4. **SARIMAX underperformed**: about 2.6-4.5x worse RMSE than XGBoost
 5. **Seasonal patterns preserved**: Winter spikes and summer troughs correctly forecast
 
 ---
@@ -177,13 +179,13 @@ All plots are in the `Results/` folder:
 
 ---
 
-## 📄 License
+## ðŸ“„ License
 
 This project is for educational and research purposes.
 
 ---
 
-## 🔗 Repository
+## ðŸ”— Repository
 
 **GitHub**: [nilima-sth/AQI-Prediction](https://github.com/nilima-sth/AQI-Prediction)
 
@@ -195,7 +197,7 @@ This project is for educational and research purposes.
 
 ---
 
-**Last Updated**: January 3, 2026  
+**Last Updated**: May 21, 2026  
 **Recommended Model**: XGBoost with lag features
 
 
@@ -212,3 +214,4 @@ Contains trained model weights, checkpoints, and configurations.
 2. ARIMA/SARIMA - Statistical baseline with seasonality
 3. Bi-LSTM - Recurrent neural network for sequences
 4. iTransformer - Transformer architecture for multivariate time series
+

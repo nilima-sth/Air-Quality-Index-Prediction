@@ -1,97 +1,93 @@
-
 ================================================================================
-PM2.5 PREDICTION - COMPREHENSIVE ANALYSIS REPORT
-================================================================================
-
-Analysis Date: 2026-01-02 21:10:44
-Cities Analyzed: Beijing, New Delhi, Kathmandu
-Models Evaluated: SARIMA, XGBoost, LSTM, Transformer
-
-================================================================================
-DATASET OVERVIEW
+PM2.5 FORECASTING - UPDATED ANALYSIS REPORT (LEAKAGE-SAFE REVISION)
 ================================================================================
 
+Revision Date: 2026-05-21
+Validation Window: 2024-01-01 to 2025-03-31
+Cities: Beijing, New Delhi, Kathmandu
+Models: XGBoost, LSTM, iTransformer, SARIMAX
+
+================================================================================
+MODEL PERFORMANCE SUMMARY (TEST SET)
+================================================================================
+
+City        Model         RMSE      MAE       R2       MAPE
+------------------------------------------------------------
+Beijing     XGBoost       28.8410   22.8225   0.5793   40.7912
+Beijing     LSTM          41.7991   32.5563   0.1163   53.2675
+Beijing     iTransformer  44.6946   37.6852  -0.0104   71.7550
+Beijing     SARIMAX      108.6214   84.9770  -4.9678  159.0644
+
+New Delhi   XGBoost       36.8326   25.0469   0.7698   13.7452
+New Delhi   LSTM          45.6162   30.9074   0.6470   17.2247
+New Delhi   iTransformer  50.5076   35.6718   0.5672   20.1593
+New Delhi   SARIMAX      166.9861  155.7485  -3.7309  107.2049
+
+Kathmandu   XGBoost       13.7003   10.2649   0.9141   11.2257
+Kathmandu   LSTM          24.8181   17.8708   0.7182   18.7144
+Kathmandu   iTransformer  29.3206   22.5790   0.6066   21.5151
+Kathmandu   SARIMAX       35.4351   28.2279   0.4255   47.6654
+
+================================================================================
+BEST MODEL SUMMARY
+================================================================================
+
+Best model by RMSE in all cities: XGBoost
+
+Relative RMSE gain of XGBoost vs second-best model:
+- Beijing: ~31%
+- New Delhi: ~19%
+- Kathmandu: ~45%
+
+================================================================================
+SHAP INTERPRETATION SUMMARY (XGBoost)
+================================================================================
+
+Source files:
+- Results/Metrics/Beijing_SHAP_Compact.csv
+- Results/Metrics/NewDelhi_SHAP_Compact.csv
+- Results/Metrics/Kathmandu_SHAP_Compact.csv
+
+Top-5 drivers by mean absolute SHAP:
 
 Beijing:
-  Total Records: 4263
-  Date Range: 2014-01-01 to 2025-09-02
-  PM2.5 Mean: 107.13 micrograms/m3
-  PM2.5 Std Dev: 61.13 micrograms/m3
-  PM2.5 Range: 9.00 - 508.00
+1) pm25_lag_1 (18.90)
+2) Wind (12.97)
+3) Temp (7.50)
+4) Humidity (6.33)
+5) DayOfYear_sin (4.28)
 
-Newdelhi:
-  Total Records: 4264
-  Date Range: 2014-01-01 to 2025-09-03
-  PM2.5 Mean: 182.01 micrograms/m3
-  PM2.5 Std Dev: 81.20 micrograms/m3
-  PM2.5 Range: 29.00 - 693.00
+New Delhi:
+1) pm25_lag_1 (35.58)
+2) Wind (9.33)
+3) Precip (6.79)
+4) pm25_rolling_mean_7 (5.80)
+5) Humidity (5.76)
 
 Kathmandu:
-  Total Records: 4774
-  Date Range: 2017-03-03 to 2030-12-31
-  PM2.5 Mean: 78.15 micrograms/m3
-  PM2.5 Std Dev: 46.95 micrograms/m3
-  PM2.5 Range: 3.48 - 339.00
+1) pm25_lag_1 (30.08)
+2) pm25_rolling_mean_7 (4.98)
+3) Humidity (3.96)
+4) Precip (3.92)
+5) Wind (2.23)
+
+Interpretation:
+- Short-term persistence (t-1 PM2.5) is the dominant signal in all cities.
+- Meteorological controls (wind, humidity, precipitation, temperature) are
+  consistently important and physically plausible.
 
 ================================================================================
-MODEL PERFORMANCE SUMMARY
+FUTURE FORECAST SNAPSHOT (2026-2030, MEDIAN QUANTILE PATH)
 ================================================================================
 
-      Model      City       MAE      RMSE        R2      MAPE
-     SARIMA   Beijing 38.542398 45.202328 -0.200888 81.212838
-    XGBoost   Beijing  8.012068 10.255616  0.938251 14.885248
-       LSTM   Beijing 29.849284 37.243648  0.186990 63.749871
-Transformer   Beijing 34.070854 41.512591 -0.010070 69.235875
-     SARIMA  Newdelhi 61.399292 93.519674 -0.356148 29.797433
-    XGBoost  Newdelhi  9.407859 14.905120  0.965655  5.781486
-       LSTM  Newdelhi 24.690259 37.151184  0.787053 14.463899
-Transformer  Newdelhi 32.500215 49.502428  0.621923 18.707017
-     SARIMA Kathmandu  6.505147  7.577372 -8.783482 13.964664
-    XGBoost Kathmandu  0.448587  0.603295  0.938063  1.012297
-       LSTM Kathmandu  3.087656  3.107240 -0.643010  6.717004
-Transformer Kathmandu  4.314942  4.463721 -2.390663  9.503500
+City        Mean PM2.5   Peak PM2.5
+------------------------------------
+Beijing     114.49       166.34
+New Delhi   200.08       353.75
+Kathmandu   101.24       168.62
 
-================================================================================
-BEST MODELS
-================================================================================
-
-
-Lowest MAE: XGBoost (Kathmandu) = 0.4486
-Lowest RMSE: XGBoost (Kathmandu) = 0.6033
-Lowest MAPE: XGBoost (Kathmandu) = 1.0123
-
-Highest R2: XGBoost (Newdelhi) = 0.9657
-
-Best Model per City (by R2):
-  Beijing: XGBoost (R2 = 0.9383)
-  Newdelhi: XGBoost (R2 = 0.9657)
-  Kathmandu: XGBoost (R2 = 0.9381)
-
-================================================================================
-DELIVERABLES
-================================================================================
-
-Generated Files:
-1. Models: 03_Models/weights/
-   - LSTM models (3 cities)
-   - Transformer models (3 cities)
-
-2. Visualizations: 04_Results/Figures/
-   - 5 plots per city (15 total)
-   - Overall comparison plot
-
-3. Metrics: 04_Results/Metrics/
-   - model_performance_comparison.csv
-
-4. Report: PM25_Analysis_Report.txt (this file)
-
-================================================================================
-RECOMMENDATIONS
-================================================================================
-
-1. For Real-time Predictions: Use XGBoost (fastest inference)
-2. For Best Accuracy: Use the best R2 model per city
-3. For Interpretability: Use SARIMA
-4. For Production Deployment: Consider ensemble of top 2 models
+Notes:
+- Forecasts include 5%-95% quantile bounds in per-city CSV outputs.
+- Use forecasts as scenario-conditioned projections, not deterministic truth.
 
 ================================================================================

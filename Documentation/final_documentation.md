@@ -2,6 +2,8 @@
 
 **A Multi-City Study: Beijing, New Delhi, and Kathmandu (2017-2030)**
 
+**Revision Note (May 21, 2026)**: This document reflects the corrected leakage-safe evaluation pipeline and updated SHAP attribution outputs.
+
 ---
 
 ## 1. Project Overview
@@ -125,18 +127,18 @@ Here's what happened when we tested on 2024-2025 data:
 
 | City | Model | RMSE (μg/m³) | MAE (μg/m³) | Rank |
 |------|-------|--------------|-------------|------|
-| **Beijing** | XGBoost | **28.82** | **22.92** | 1st |
-| | iTransformer | 40.91 | 32.80 | 2nd |
-| | LSTM | 44.91 | 34.61 | 3rd |
-| | SARIMAX | 149.76 | 116.50 | 4th |
-| **New Delhi** | XGBoost | **36.05** | **25.02** | 1st |
-| | LSTM | 47.83 | 33.68 | 2nd |
-| | iTransformer | 53.85 | 39.66 | 3rd |
-| | SARIMAX | 183.89 | 172.00 | 4th |
-| **Kathmandu** | XGBoost | **13.53** | **10.16** | 1st |
-| | LSTM | 25.37 | 18.50 | 2nd |
-| | iTransformer | 29.41 | 20.66 | 3rd |
-| | SARIMAX | 83.33 | 67.56 | 4th |
+| **Beijing** | XGBoost | **28.84** | **22.82** | 1st |
+| | LSTM | 41.80 | 32.56 | 2nd |
+| | iTransformer | 44.69 | 37.69 | 3rd |
+| | SARIMAX | 108.62 | 84.98 | 4th |
+| **New Delhi** | XGBoost | **36.83** | **25.05** | 1st |
+| | LSTM | 45.62 | 30.91 | 2nd |
+| | iTransformer | 50.51 | 35.67 | 3rd |
+| | SARIMAX | 166.99 | 155.75 | 4th |
+| **Kathmandu** | XGBoost | **13.70** | **10.26** | 1st |
+| | LSTM | 24.82 | 17.87 | 2nd |
+| | iTransformer | 29.32 | 22.58 | 3rd |
+| | SARIMAX | 35.44 | 28.23 | 4th |
 
 ### What These Numbers Mean
 
@@ -148,23 +150,34 @@ Here's what happened when we tested on 2024-2025 data:
 
 XGBoost dominated. It won in all three cities by substantial margins.
 
-**Beijing**: XGBoost was 29% more accurate than iTransformer, the second-place model.  
-**New Delhi**: 25% better than LSTM.  
-**Kathmandu**: A whopping 47% improvement over LSTM.
+**Beijing**: XGBoost was about 31% better than LSTM, the second-place model.  
+**New Delhi**: about 19% better than LSTM.  
+**Kathmandu**: about 45% better than LSTM.
 
 Why did XGBoost win so decisively? Two words: lag features.
 
 PM2.5 pollution has strong autocorrelation—yesterday's air quality is the single best predictor of today's. XGBoost had access to 6 different lag features (1, 2, 3, 7, 14, 30 days ago) plus rolling statistics. The deep learning models only saw a 30-day sequence of weather patterns.
 
+### SHAP Interpretation (Corrected Implementation)
+
+To verify model behavior transparently, we generated compact SHAP ledgers using exact tree contribution values from XGBoost (`pred_contribs=True`) and stored them as CSV tables in `Results/Metrics/`.
+
+Top contributors (mean absolute SHAP):
+- **Beijing**: `pm25_lag_1` (18.90), `Wind` (12.97), `Temp` (7.50), `Humidity` (6.33), `DayOfYear_sin` (4.28)
+- **New Delhi**: `pm25_lag_1` (35.58), `Wind` (9.33), `Precip` (6.79), `pm25_rolling_mean_7` (5.80), `Humidity` (5.76)
+- **Kathmandu**: `pm25_lag_1` (30.08), `pm25_rolling_mean_7` (4.98), `Humidity` (3.96), `Precip` (3.92), `Wind` (2.23)
+
+This is consistent with atmospheric persistence theory: short-term PM2.5 inertia (`t-1`) dominates, while wind, humidity, precipitation, and seasonal phase modulate accumulation and dispersion.
+
 ### The Deep Learning Story
 
 LSTM and iTransformer performed reasonably well—not terrible, but not great either. They're designed to find complex temporal patterns, which they did. The problem? Air pollution follows relatively simple rules most of the time (yesterday + weather + season = today). The complexity of deep learning became overkill.
 
-Interestingly, iTransformer edged out LSTM in Beijing but lost in New Delhi. Neither model showed a clear systematic advantage over the other.
+In the corrected run, LSTM outperformed iTransformer in all three cities. Both remained weaker than XGBoost, suggesting that greater sequence-model complexity did not translate into better generalization on this dataset size and feature regime.
 
 ### SARIMAX: The Disappointment
 
-SARIMAX failed spectacularly. Errors were 5-7x worse than XGBoost. Why?
+SARIMAX underperformed materially. Errors were about 2.6x to 4.5x worse than XGBoost. Why?
 
 1. **Linear assumptions**: SARIMAX assumes pollution changes linearly with weather. Reality is non-linear.
 2. **Seasonal rigidity**: It forced a 12-month seasonal pattern. Pollution seasons don't follow the calendar perfectly.
@@ -182,17 +195,17 @@ Using XGBoost retrained on all available data, here's what the next five years l
 
 | City | 2026-2030 Mean | Peak PM2.5 | Trend |
 |------|----------------|------------|-------|
-| Beijing | 108.08 μg/m³ | 219.26 μg/m³ | Slight decrease after 2026 |
-| New Delhi | 168.17 μg/m³ | 348.51 μg/m³ | Stable around 170 μg/m³ |
-| Kathmandu | 115.44 μg/m³ | 163.61 μg/m³ | Declining 2028-2030 |
+| Beijing | 114.49 μg/m³ | 166.34 μg/m³ | Stable-to-slight decline |
+| New Delhi | 200.08 μg/m³ | 353.75 μg/m³ | Persistently high |
+| Kathmandu | 101.24 μg/m³ | 168.62 μg/m³ | Moderate decline with seasonal spikes |
 
 ### Interpretation
 
-**Beijing** starts at 111.58 μg/m³ average in 2026, then stabilizes around 107 μg/m³ for 2027-2030. This suggests modest improvement, possibly reflecting continued emission controls.
+**Beijing** remains elevated but relatively stable, with a five-year median mean of 114.49 μg/m³ and a peak of 166.34 μg/m³.
 
-**New Delhi** hovers around 168-170 μg/m³ consistently. The forecast predicts winter peaks above 300 μg/m³—hazardous levels that would trigger health warnings. No improvement trend is evident.
+**New Delhi** remains the most severe case, with a median mean of 200.08 μg/m³ and winter peaks above 350 μg/m³. This indicates continued chronic high-risk exposure under business-as-usual conditions.
 
-**Kathmandu** shows the most interesting pattern: pollution actually decreases from 121.65 μg/m³ (2027-2028) to 109.07 μg/m³ by 2030. Whether this reflects real expected improvements or model uncertainty is unclear.
+**Kathmandu** shows a lower central tendency than the other two cities (101.24 μg/m³ mean), but still exhibits substantial seasonal variability, with peaks reaching 168.62 μg/m³.
 
 ### Seasonality: Does It Make Sense?
 
@@ -408,7 +421,7 @@ We set out to answer a simple question: Can machine learning predict air quality
 
 The answer is yes, with caveats.
 
-XGBoost proved remarkably accurate for 15-month ahead predictions, achieving errors under 30 μg/m³ for most cities. When trained on all available data and projected to 2030, it produced forecasts with plausible seasonal patterns and reasonable trends.
+XGBoost remained the strongest model in all cities on the corrected leakage-safe pipeline (RMSE: 28.84 in Beijing, 36.83 in New Delhi, 13.70 in Kathmandu). When retrained on all available history and projected to 2030, it produced forecasts with plausible seasonality and interpretable uncertainty bands.
 
 But accuracy alone isn't enough. These forecasts are only useful if they inform action. Our results paint a sobering picture: without significant intervention, severe air pollution will persist in all three cities through 2030. New Delhi especially faces a chronic crisis, with predicted winter peaks reaching hazardous levels year after year.
 
@@ -418,7 +431,7 @@ Machine learning gave us the predictions. Now it's up to policymakers, urban pla
 
 ---
 
-**Project Completed**: January 3, 2026  
+**Project Completed**: January 3, 2026 (revised evaluation artifacts updated May 21, 2026)  
 **Final Model**: XGBoost with lag features  
 **Forecast Horizon**: 2026-2030  
 **Repository**: github.com/nilima-sth/AQI-Prediction
